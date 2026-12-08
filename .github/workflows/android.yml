@@ -12,9 +12,12 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      PROJECT_DIR: extracted/ADMAX_Video_Catcher
+
     steps:
       - name: جلب المستودع
         uses: actions/checkout@v4
@@ -38,24 +41,72 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: استخراج الحزمة
+      - name: التحقق من الحزمة المطلوبة
         run: |
-          unzip -q ADMAX_Video_Catcher_Arabic_MediaDiscovery.zip -d extracted
-          test -f extracted/ADMAX_Video_Catcher/settings.gradle.kts
-          test -f extracted/ADMAX_Video_Catcher/app/build.gradle.kts
+          ZIP_FILE="ADMAX_Video_Catcher_1.4.8_KOTLIN_BROWSER_FIXED.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "::error::الحزمة المطلوبة غير موجودة: $ZIP_FILE"
+            ls -lah
+            exit 1
+          fi
+
+          echo "الحزمة الصحيحة موجودة"
+          unzip -t "$ZIP_FILE"
+
+      - name: استخراج الإصدار 1.4.8
+        run: |
+          unzip -q ADMAX_Video_Catcher_1.4.8_KOTLIN_BROWSER_FIXED.zip -d extracted
+
+          test -f "$PROJECT_DIR/settings.gradle.kts"
+          test -f "$PROJECT_DIR/build.gradle.kts"
+          test -f "$PROJECT_DIR/app/build.gradle.kts"
+
+          grep -q 'versionName = "1.4.8"' "$PROJECT_DIR/app/build.gradle.kts"
+
+          echo "تم التأكد من أن المشروع هو الإصدار 1.4.8"
+
+      - name: فحص إصلاحات Kotlin
+        run: |
+          FILE="$PROJECT_DIR/app/src/main/java/com/admax/videocatcher/DownloadEngine.kt"
+
+          COUNT=$(grep -c 'companion object' "$FILE")
+
+          if [ "$COUNT" -ne 1 ]; then
+            echo "::error::تعارض companion object"
+            exit 1
+          fi
+
+          grep -q 'fun safeName' "$FILE"
+
+          echo "فحوصات Kotlin الأولية ناجحة"
 
       - name: إعداد Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
+      - name: اختبار وحدات المشروع
+        run: |
+          gradle --no-daemon -p "$PROJECT_DIR" :app:testDebugUnitTest
+
       - name: بناء APK
-        run: gradle --no-daemon -p extracted/ADMAX_Video_Catcher :app:assembleDebug
+        run: |
+          gradle --no-daemon -p "$PROJECT_DIR" :app:assembleDebug
+
+      - name: التحقق من APK
+        run: |
+          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+
+          test -f "$APK"
+          ls -lh "$APK"
+
+          echo "تم إنشاء APK بنجاح"
 
       - name: رفع APK
         uses: actions/upload-artifact@v4
         with:
-          name: ADMAX-Video-Catcher-APK
+          name: ADMAX-Video-Catcher-1.4.8
           path: extracted/ADMAX_Video_Catcher/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
