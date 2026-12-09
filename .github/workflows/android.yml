@@ -15,8 +15,6 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-      PROJECT_DIR: extracted/ADMAX_Video_Catcher
-
     steps:
       - name: جلب المستودع
         uses: actions/checkout@v4
@@ -40,58 +38,33 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: التحقق من حزمة الإصدار 1.5.0
-        run: |
-          ZIP_FILE="ADMAX_Video_Catcher_1.5.0_HOME_BACKGROUND.zip"
-          if [ ! -f "$ZIP_FILE" ]; then
-            echo "::error::الحزمة غير موجودة في جذر المستودع: $ZIP_FILE"
-            echo "الملفات الموجودة في جذر المستودع:"
-            ls -lah
-            exit 1
-          fi
-          unzip -t "$ZIP_FILE"
-
-      - name: استخراج المشروع والتحقق من بنيته
-        run: |
-          unzip -q ADMAX_Video_Catcher_1.5.0_HOME_BACKGROUND.zip -d extracted
-          test -f "$PROJECT_DIR/settings.gradle.kts"
-          test -f "$PROJECT_DIR/build.gradle.kts"
-          test -f "$PROJECT_DIR/app/build.gradle.kts"
-          test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
-          grep -q 'versionName = "1.5.0"' "$PROJECT_DIR/app/build.gradle.kts"
-
-      - name: فحص إصلاحات Kotlin الأساسية
-        run: |
-          FILE="$PROJECT_DIR/app/src/main/java/com/admax/videocatcher/DownloadEngine.kt"
-          COUNT=$(grep -c 'companion object' "$FILE")
-          if [ "$COUNT" -ne 1 ]; then
-            echo "::error::يجب أن يحتوي DownloadEngine.kt على companion object واحد فقط؛ الموجود: $COUNT"
-            exit 1
-          fi
-          grep -q 'fun safeName' "$FILE"
-          echo "فحوصات safeName و companion object ناجحة"
-
       - name: إعداد Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
+      - name: التحقق من ملفات المشروع والإصلاح
+        run: |
+          test -f settings.gradle.kts
+          test -f app/build.gradle.kts
+          test -f app/src/main/AndroidManifest.xml
+          grep -q 'isFillViewport = false' app/src/main/java/com/admax/videocatcher/BrowserActivity.kt
+          ! grep -q '^[[:space:]]*fillViewport[[:space:]]*=' app/src/main/java/com/admax/videocatcher/BrowserActivity.kt
+          grep -q 'versionName = "1.5.1"' app/build.gradle.kts
+
       - name: اختبار وحدات المشروع
-        run: gradle --no-daemon -p "$PROJECT_DIR" :app:testDebugUnitTest
+        run: gradle --no-daemon :app:testDebugUnitTest
 
       - name: بناء APK
-        run: gradle --no-daemon -p "$PROJECT_DIR" :app:assembleDebug
+        run: gradle --no-daemon :app:assembleDebug
 
       - name: التحقق من APK
-        run: |
-          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK"
-          ls -lh "$APK"
+        run: test -s app/build/outputs/apk/debug/app-debug.apk
 
       - name: رفع APK
         uses: actions/upload-artifact@v4
         with:
-          name: ADMAX-Video-Catcher-1.5.0
-          path: extracted/ADMAX_Video_Catcher/app/build/outputs/apk/debug/app-debug.apk
+          name: ADMAX-Video-Catcher-1.5.1
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
