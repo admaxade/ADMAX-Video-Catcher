@@ -1,4 +1,4 @@
-name: بناء أدمكس لالتقاط الفيديو
+name: بناء أدمكس لالتقاط الفيديو 1.5.1
 
 on:
   workflow_dispatch:
@@ -15,6 +15,9 @@ jobs:
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ZIP_FILE: ADMAX_Video_Catcher_1.5.1_FILLVIEWPORT_FIXED.zip
+      PROJECT_DIR: extracted
+
     steps:
       - name: جلب المستودع
         uses: actions/checkout@v4
@@ -38,33 +41,61 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
+      - name: التحقق من الحزمة واستخراج المشروع
+        run: |
+          if [ ! -s "$ZIP_FILE" ]; then
+            echo "::error::لم يتم العثور على $ZIP_FILE في جذر المستودع"
+            echo "الملفات الموجودة:"
+            ls -lah
+            exit 1
+          fi
+
+          unzip -t "$ZIP_FILE"
+          mkdir -p "$PROJECT_DIR"
+          unzip -q "$ZIP_FILE" -d "$PROJECT_DIR"
+
+          echo "محتويات مجلد المشروع بعد الاستخراج:"
+          find "$PROJECT_DIR" -maxdepth 2 -type f | sort | head -80
+
+          test -s "$PROJECT_DIR/settings.gradle.kts"
+          test -s "$PROJECT_DIR/build.gradle.kts"
+          test -s "$PROJECT_DIR/app/build.gradle.kts"
+          test -s "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+
+      - name: فحص إصدار المشروع وإصلاح FillViewport
+        run: |
+          grep -q 'versionName = "1.5.1"' "$PROJECT_DIR/app/build.gradle.kts"
+          grep -q 'isFillViewport = false' \
+            "$PROJECT_DIR/app/src/main/java/com/admax/videocatcher/BrowserActivity.kt"
+          if grep -q '^[[:space:]]*fillViewport[[:space:]]*=' \
+            "$PROJECT_DIR/app/src/main/java/com/admax/videocatcher/BrowserActivity.kt"; then
+            echo "::error::تم العثور على صيغة fillViewport القديمة"
+            exit 1
+          fi
+          echo "فحص ملفات الإصدار 1.5.1 ناجح"
+
       - name: إعداد Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: التحقق من ملفات المشروع والإصلاح
-        run: |
-          test -f settings.gradle.kts
-          test -f app/build.gradle.kts
-          test -f app/src/main/AndroidManifest.xml
-          grep -q 'isFillViewport = false' app/src/main/java/com/admax/videocatcher/BrowserActivity.kt
-          ! grep -q '^[[:space:]]*fillViewport[[:space:]]*=' app/src/main/java/com/admax/videocatcher/BrowserActivity.kt
-          grep -q 'versionName = "1.5.1"' app/build.gradle.kts
-
       - name: اختبار وحدات المشروع
-        run: gradle --no-daemon :app:testDebugUnitTest
+        run: gradle --no-daemon -p "$PROJECT_DIR" :app:testDebugUnitTest
 
       - name: بناء APK
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon -p "$PROJECT_DIR" :app:assembleDebug
 
       - name: التحقق من APK
-        run: test -s app/build/outputs/apk/debug/app-debug.apk
+        run: |
+          APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          ls -lh "$APK"
+          sha256sum "$APK"
 
       - name: رفع APK
         uses: actions/upload-artifact@v4
         with:
           name: ADMAX-Video-Catcher-1.5.1
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: extracted/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
