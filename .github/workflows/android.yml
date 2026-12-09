@@ -12,7 +12,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -41,45 +40,36 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      - name: التحقق من الحزمة المطلوبة
+      - name: التحقق من حزمة الإصدار 1.5.0
         run: |
-          ZIP_FILE="ADMAX_Video_Catcher_1.4.8_KOTLIN_BROWSER_FIXED.zip"
-
+          ZIP_FILE="ADMAX_Video_Catcher_1.5.0_HOME_BACKGROUND.zip"
           if [ ! -f "$ZIP_FILE" ]; then
-            echo "::error::الحزمة المطلوبة غير موجودة: $ZIP_FILE"
+            echo "::error::الحزمة غير موجودة في جذر المستودع: $ZIP_FILE"
+            echo "الملفات الموجودة في جذر المستودع:"
             ls -lah
             exit 1
           fi
-
-          echo "الحزمة الصحيحة موجودة"
           unzip -t "$ZIP_FILE"
 
-      - name: استخراج الإصدار 1.4.8
+      - name: استخراج المشروع والتحقق من بنيته
         run: |
-          unzip -q ADMAX_Video_Catcher_1.4.8_KOTLIN_BROWSER_FIXED.zip -d extracted
-
+          unzip -q ADMAX_Video_Catcher_1.5.0_HOME_BACKGROUND.zip -d extracted
           test -f "$PROJECT_DIR/settings.gradle.kts"
           test -f "$PROJECT_DIR/build.gradle.kts"
           test -f "$PROJECT_DIR/app/build.gradle.kts"
+          test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+          grep -q 'versionName = "1.5.0"' "$PROJECT_DIR/app/build.gradle.kts"
 
-          grep -q 'versionName = "1.4.8"' "$PROJECT_DIR/app/build.gradle.kts"
-
-          echo "تم التأكد من أن المشروع هو الإصدار 1.4.8"
-
-      - name: فحص إصلاحات Kotlin
+      - name: فحص إصلاحات Kotlin الأساسية
         run: |
           FILE="$PROJECT_DIR/app/src/main/java/com/admax/videocatcher/DownloadEngine.kt"
-
           COUNT=$(grep -c 'companion object' "$FILE")
-
           if [ "$COUNT" -ne 1 ]; then
-            echo "::error::تعارض companion object"
+            echo "::error::يجب أن يحتوي DownloadEngine.kt على companion object واحد فقط؛ الموجود: $COUNT"
             exit 1
           fi
-
           grep -q 'fun safeName' "$FILE"
-
-          echo "فحوصات Kotlin الأولية ناجحة"
+          echo "فحوصات safeName و companion object ناجحة"
 
       - name: إعداد Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -87,26 +77,21 @@ jobs:
           gradle-version: '8.9'
 
       - name: اختبار وحدات المشروع
-        run: |
-          gradle --no-daemon -p "$PROJECT_DIR" :app:testDebugUnitTest
+        run: gradle --no-daemon -p "$PROJECT_DIR" :app:testDebugUnitTest
 
       - name: بناء APK
-        run: |
-          gradle --no-daemon -p "$PROJECT_DIR" :app:assembleDebug
+        run: gradle --no-daemon -p "$PROJECT_DIR" :app:assembleDebug
 
       - name: التحقق من APK
         run: |
           APK="$PROJECT_DIR/app/build/outputs/apk/debug/app-debug.apk"
-
-          test -f "$APK"
+          test -s "$APK"
           ls -lh "$APK"
-
-          echo "تم إنشاء APK بنجاح"
 
       - name: رفع APK
         uses: actions/upload-artifact@v4
         with:
-          name: ADMAX-Video-Catcher-1.4.8
+          name: ADMAX-Video-Catcher-1.5.0
           path: extracted/ADMAX_Video_Catcher/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
